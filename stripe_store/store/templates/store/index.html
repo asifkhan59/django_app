@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Simple Stripe Store</title>
+    <script src="https://js.stripe.com/v3/"></script>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            max-width: 1200px; 
+            margin: 0 auto; 
+            padding: 20px; 
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+        .products { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); 
+            gap: 25px; 
+            margin-bottom: 40px; 
+        }
+        .product { 
+            border: 1px solid #e0e0e0; 
+            padding: 20px; 
+            border-radius: 8px; 
+            background: white;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .product:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        .product h3 { 
+            margin-top: 0; 
+            color: #333;
+            font-size: 1.4em;
+        }
+        .product-description {
+            color: #666;
+            line-height: 1.5;
+            margin-bottom: 15px;
+        }
+        .product-price {
+            font-size: 1.3em;
+            font-weight: bold;
+            color: #2c5aa0;
+            margin-bottom: 15px;
+        }
+        .quantity-input { 
+            width: 80px; 
+            padding: 8px; 
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 1em;
+        }
+        .buy-section {
+            text-align: center;
+            margin: 30px 0;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+        .buy-btn { 
+            background: #28a745; 
+            color: white; 
+            border: none; 
+            padding: 12px 30px; 
+            border-radius: 6px; 
+            cursor: pointer; 
+            font-size: 1.1em;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        .buy-btn:hover:not(:disabled) {
+            background: #218838;
+        }
+        .buy-btn:disabled { 
+            background: #6c757d; 
+            cursor: not-allowed; 
+        }
+        .orders { 
+            margin-top: 40px; 
+        }
+        .order { 
+            border: 1px solid #e0e0e0; 
+            padding: 20px; 
+            margin-bottom: 15px; 
+            border-radius: 8px; 
+            background: #f8f9fa;
+        }
+        .order-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .order-id {
+            font-weight: bold;
+            color: #333;
+        }
+        .order-amount {
+            font-weight: bold;
+            color: #2c5aa0;
+        }
+        .order-date {
+            color: #666;
+            font-size: 0.9em;
+        }
+        .order-items {
+            margin-top: 10px;
+            padding-left: 20px;
+        }
+        .order-item {
+            margin-bottom: 5px;
+            color: #555;
+        }
+        .messages { 
+            margin: 20px 0; 
+        }
+        .alert { 
+            padding: 12px 15px; 
+            border-radius: 6px; 
+            margin-bottom: 15px; 
+            border-left: 4px solid;
+        }
+        .alert-success { 
+            background: #d4edda; 
+            color: #155724; 
+            border-left-color: #28a745;
+        }
+        .alert-error { 
+            background: #f8d7da; 
+            color: #721c24; 
+            border-left-color: #dc3545;
+        }
+        .alert-info { 
+            background: #d1ecf1; 
+            color: #0c5460; 
+            border-left-color: #17a2b8;
+        }
+        .user-info {
+            background: #e9ecef;
+            padding: 10px 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+        }
+        .no-orders {
+            text-align: center;
+            color: #666;
+            font-style: italic;
+            padding: 40px;
+        }
+        .section-title {
+            color: #333;
+            border-bottom: 2px solid #2c5aa0;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        .login-prompt {
+            text-align: center;
+            padding: 20px;
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 6px;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🛍️ Simple Stripe Store</h1>
+            {% if user.is_authenticated %}
+                <div class="user-info">
+                    Welcome, <strong>{{ user.username }}</strong>! | 
+                    <a href="{% url 'admin:logout' %}">Logout</a>
+                </div>
+            {% else %}
+                <div class="user-info">
+                    <a href="{% url 'admin:login' %}">Login to make purchases</a>
+                </div>
+            {% endif %}
+        </div>
+        
+        {% if messages %}
+        <div class="messages">
+            {% for message in messages %}
+            <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        
+        <h2 class="section-title">Products</h2>
+        <div class="products">
+            {% for product in products %}
+            <div class="product" data-product-id="{{ product.id }}">
+                <h3>{{ product.name }}</h3>
+                <p class="product-description">{{ product.description }}</p>
+                <p class="product-price">${{ product.price }}</p>
+                <label>
+                    Quantity:
+                    <input type="number" class="quantity-input" min="0" value="0" 
+                           data-product-id="{{ product.id }}" 
+                           {% if not user.is_authenticated %}disabled{% endif %}>
+                </label>
+            </div>
+            {% empty %}
+            <div class="no-products">
+                <p>No products available. Please add products in the admin panel.</p>
+            </div>
+            {% endfor %}
+        </div>
+        
+        <div class="buy-section">
+            <button id="buy-btn" class="buy-btn" {% if not user.is_authenticated %}disabled{% endif %}>
+                Buy Now
+            </button>
+            {% if not user.is_authenticated %}
+            <div class="login-prompt">
+                <p>Please <a href="{% url 'admin:login' %}">login</a> to make purchases</p>
+            </div>
+            {% endif %}
+        </div>
+        
+        {% if user.is_authenticated %}
+        <div class="orders">
+            <h2 class="section-title">My Orders</h2>
+            {% if orders %}
+                {% for order in orders %}
+                <div class="order">
+                    <div class="order-header">
+                        <span class="order-id">Order #{{ order.id }}</span>
+                        <span class="order-amount">${{ order.total_amount }}</span>
+                    </div>
+                    <div class="order-date">{{ order.created_at|date:"F d, Y H:i" }}</div>
+                    <ul class="order-items">
+                        {% for item in order.items.all %}
+                        <li class="order-item">{{ item.quantity }} x {{ item.product.name }} - ${{ item.price }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="no-orders">
+                    No orders yet. Make your first purchase above!
+                </div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+    
+    <script>
+        const stripe = Stripe('{{ stripe_publishable_key }}');
+        const buyBtn = document.getElementById('buy-btn');
+        let isProcessing = false;
+        
+        buyBtn.addEventListener('click', async () => {
+            if (isProcessing) return;
+            
+            const quantities = {};
+            const quantityInputs = document.querySelectorAll('.quantity-input');
+            let hasItems = false;
+            let totalItems = 0;
+            
+            quantityInputs.forEach(input => {
+                const productId = input.dataset.productId;
+                const quantity = parseInt(input.value) || 0;
+                quantities[productId] = quantity;
+                if (quantity > 0) {
+                    hasItems = true;
+                    totalItems += quantity;
+                }
+            });
+            
+            if (!hasItems) {
+                alert('Please select at least one item by entering a quantity greater than 0.');
+                return;
+            }
+            
+            if (!confirm(`You are about to purchase ${totalItems} item(s). Continue to payment?`)) {
+                return;
+            }
+            
+            isProcessing = true;
+            buyBtn.textContent = 'Processing Payment...';
+            buyBtn.disabled = true;
+            
+            try {
+                const response = await fetch('/create-payment-intent/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({ quantities: quantities })
+                });
+                
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.error || 'Payment failed');
+                }
+                
+                const { error } = await stripe.confirmCardPayment(data.clientSecret);
+                
+                if (error) {
+                    if (error.type === 'card_error') {
+                        throw new Error(`Card error: ${error.message}`);
+                    } else {
+                        throw new Error('Payment failed. Please try again.');
+                    }
+                }
+                
+                // Payment successful
+                window.location.href = '/success/';
+                
+            } catch (error) {
+                alert('Error: ' + error.message);
+                console.error('Payment error:', error);
+            } finally {
+                isProcessing = false;
+                buyBtn.textContent = 'Buy Now';
+                buyBtn.disabled = false;
+            }
+        });
+        
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+        
+        // Add input validation
+        document.querySelectorAll('.quantity-input').forEach(input => {
+            input.addEventListener('change', function() {
+                if (this.value < 0) this.value = 0;
+                if (this.value > 100) this.value = 100; // Limit to 100
+            });
+        });
+    </script>
+</body>
+</html>
